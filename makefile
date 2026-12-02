@@ -1,6 +1,6 @@
 CXX      = clang++
 CXXFLAGS = -std=c++17 -Wall -Wextra -I /opt/homebrew/include/
-LDFLAGS  = -L /opt/homebrew/lib/ -Wl -lSDL3 -framework Metal -framework Foundation -framework QuartzCore
+LDFLAGS  = -L /opt/homebrew/lib/ -Wl -lSDL3 -framework Metal -framework Foundation -framework QuartzCore -framework CoreGraphics
 
 TARGET = build/main
 SRC    = main.cpp instance.cpp

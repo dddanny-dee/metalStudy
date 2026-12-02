@@ -24,15 +24,17 @@ int main() {
     MetalInstance instance;
 
     SDL_Init(SDL_INIT_VIDEO);
-    SDL_Window* window = SDL_CreateWindow("test", 800, 600, SDL_WINDOW_METAL);
+    SDL_Window* window = SDL_CreateWindow("test", 800, 600, SDL_WINDOW_METAL | SDL_WINDOW_RESIZABLE);
 
     if (!window) return -1;
 
     SDL_MetalView metalView = SDL_Metal_CreateView(window);
     CA::MetalLayer* layer = static_cast<CA::MetalLayer*>(SDL_Metal_GetLayer(metalView));
-    layer->setPixelFormat(MTL::PixelFormat::PixelFormatBGRA8Unorm);
+    layer->setPixelFormat(MTL::PixelFormat::PixelFormatRGBA16Float);
     layer->setMaximumDrawableCount(2);
     layer->setDevice(instance.device);
+    // we do a little trolling
+    layer->setWantsExtendedDynamicRangeContent(true);
 
     MTL::Buffer* vertexBuffer = instance.device->newBuffer(triangle, sizeof(triangle), MTL::ResourceStorageModeShared);
     
@@ -77,11 +79,11 @@ int main() {
     triangleRPLD->setVertexDescriptor(vertexDescriptor);
     triangleRPLD->setVertexFunction(vertFn);
     triangleRPLD->setFragmentFunction(fragFn);
-    triangleRPLD->colorAttachments()->object(0)->setPixelFormat(MTL::PixelFormat::PixelFormatBGRA8Unorm);
+    triangleRPLD->colorAttachments()->object(0)->setPixelFormat(MTL::PixelFormat::PixelFormatRGBA16Float);
     auto triangleRPS = instance.device->newRenderPipelineState(triangleRPLD, &error);
 
     MTL::RenderPassDescriptor* clearScreenPD = MTL::RenderPassDescriptor::alloc()->init();
-    clearScreenPD->colorAttachments()->object(0)->setClearColor(MTL::ClearColor(1.5f,0.5f,1.5f,1.5f));
+    clearScreenPD->colorAttachments()->object(0)->setClearColor(MTL::ClearColor(1.5f,1.5f,1.5f,1.5f));
     clearScreenPD->colorAttachments()->object(0)->setLoadAction(MTL::LoadActionClear);
 
     bool shouldClose = false;
@@ -110,7 +112,6 @@ int main() {
         // Insanely important to have a pool because we are creating a buffer and encoder obj-c object.
         // each iteration, each frame, each pass.
         loopPool->release();
-
 
         SDL_Event event;
 
