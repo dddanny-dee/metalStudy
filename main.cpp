@@ -4,11 +4,20 @@
 #include "instance.h"
 
 #include <iostream>
-#include <chrono>
+#include <fstream>
+#include <sstream>
 
-auto now = std::chrono::high_resolution_clock::now();
-auto nowSecs = std::chrono::duration_cast<std::chrono::seconds>(now.time_since_epoch());
-auto tenSecsFromNow = nowSecs + std::chrono::seconds(3);
+struct Vertices {
+    float position[3];
+    float normal[3];
+    float uv[2];
+};
+
+Vertices triangle[] = {
+    {{ 0.0f,  0.5f, 0.0f}, {}, {}},
+    {{-0.5f, -0.5f, 0.0f}, {}, {}},
+    {{ 0.5f, -0.5f, 0.0f}, {}, {}},
+};
 
 int main() {
 
@@ -25,42 +34,73 @@ int main() {
     layer->setMaximumDrawableCount(2);
     layer->setDevice(instance.device);
 
-    MTL::RenderPassDescriptor* rpDescriptor = MTL::RenderPassDescriptor::alloc()->init();
+    MTL::Buffer* vertexBuffer = instance.device->newBuffer(triangle, sizeof(triangle), MTL::ResourceStorageModeShared);
+    
+    MTL::VertexDescriptor* vertexDescriptor = MTL::VertexDescriptor::alloc()->init();
 
-    /*
-    instance.device->newLibrary()
+    MTL::VertexAttributeDescriptor* posAttr = vertexDescriptor->attributes()->object(0);
+    posAttr->setFormat(MTL::VertexFormat::VertexFormatFloat3);
+    posAttr->setOffset(0);
+    posAttr->setBufferIndex(0);
 
-    MTL::RenderPipelineDescriptor* rpDesc = MTL::RenderPipelineDescriptor::alloc()->init();
-    rpDesc->setVertexFunction()
-    rpDesc->setVertexFunction()
+    MTL::VertexAttributeDescriptor* normAttr = vertexDescriptor->attributes()->object(1);
+    normAttr->setFormat(MTL::VertexFormat::VertexFormatFloat3);
+    normAttr->setOffset(12);
+    normAttr->setBufferIndex(0);
+    
+    MTL::VertexAttributeDescriptor* uvAttr = vertexDescriptor->attributes()->object(2);
+    uvAttr->setFormat(MTL::VertexFormat::VertexFormatFloat2);
+    uvAttr->setOffset(24);
+    uvAttr->setBufferIndex(0);
 
-    MTL::RenderPipelineState* rplState = instance.device->newRenderPipelineState()
-    */
+    MTL::VertexBufferLayoutDescriptor* layout0 = vertexDescriptor->layouts()->object(0);
+    layout0->setStride(sizeof(Vertices));
 
-    while (nowSecs <= tenSecsFromNow) {
+    std::ifstream file("triangle.metal");
+    std::stringstream ss;
+    ss << file.rdbuf();
+    std::string src = ss.str();
 
-        SDL_Event event;
+    NS::Error* error = nullptr;
+    MTL::Library* library = instance.device->newLibrary(
+        NS::String::string(src.c_str(), NS::UTF8StringEncoding), nullptr, &error);
+    if (!library) {
+        std::cerr << error->localizedDescription()->utf8String() << std::endl;
+        return -1;
+    }
 
-        while(SDL_PollEvent(&event)) {
-            if (event.type == SDL_EVENT_QUIT) {
-                std::cout << "you may never leave" << std::endl;
-            }
-        }
+    MTL::Function* vertFn = library->newFunction(NS::String::string("vertexMain", NS::UTF8StringEncoding));
+    MTL::Function* fragFn = library->newFunction(NS::String::string("fragmentMain", NS::UTF8StringEncoding));
+
+
+    MTL::RenderPipelineDescriptor* triangleRPLD = MTL::RenderPipelineDescriptor::alloc()->init();
+    triangleRPLD->setVertexDescriptor(vertexDescriptor);
+    triangleRPLD->setVertexFunction(vertFn);
+    triangleRPLD->setFragmentFunction(fragFn);
+    triangleRPLD->colorAttachments()->object(0)->setPixelFormat(MTL::PixelFormat::PixelFormatBGRA8Unorm);
+    auto triangleRPS = instance.device->newRenderPipelineState(triangleRPLD, &error);
+
+    MTL::RenderPassDescriptor* clearScreenPD = MTL::RenderPassDescriptor::alloc()->init();
+    clearScreenPD->colorAttachments()->object(0)->setClearColor(MTL::ClearColor(1.5f,0.5f,1.5f,1.5f));
+    clearScreenPD->colorAttachments()->object(0)->setLoadAction(MTL::LoadActionClear);
+
+    bool shouldClose = false;
+    while (!shouldClose) {
 
         // These autorelease pools nest by the way!!!
         NS::AutoreleasePool* loopPool = NS::AutoreleasePool::alloc()->init();
 
-        auto mainpass = layer->nextDrawable();
-        rpDescriptor->colorAttachments()->object(0)->setTexture(mainpass->texture());
-        rpDescriptor->colorAttachments()->object(0)->setClearColor(MTL::ClearColor(1.5f,0.5f,1.5f,1.5f));
-        rpDescriptor->colorAttachments()->object(0)->setLoadAction(MTL::LoadActionClear);
+        CA::MetalDrawable* mainpass = layer->nextDrawable();
+
+        clearScreenPD->colorAttachments()->object(0)->setTexture(mainpass->texture());
 
         // Per frame
         MTL::CommandBuffer* commandBuffer = instance.cmdq->commandBuffer();
         // Per pass, this is like a scope
-        MTL::RenderCommandEncoder* commandEncoder = commandBuffer->renderCommandEncoder(rpDescriptor);
-
-        // commandEncoder->setRenderPipelineState()
+        MTL::RenderCommandEncoder* commandEncoder = commandBuffer->renderCommandEncoder(clearScreenPD);
+        commandEncoder->setRenderPipelineState(triangleRPS);
+        commandEncoder->setVertexBuffer(vertexBuffer, 0, 0);
+        commandEncoder->drawPrimitives(MTL::PrimitiveType::PrimitiveTypeTriangle, NS::UInteger(0), NS::UInteger(3));
 
         commandEncoder->endEncoding();
         commandBuffer->presentDrawable(mainpass);
@@ -71,8 +111,14 @@ int main() {
         // each iteration, each frame, each pass.
         loopPool->release();
 
-        now = std::chrono::high_resolution_clock::now();
-        nowSecs = std::chrono::duration_cast<std::chrono::seconds>(now.time_since_epoch());
+
+        SDL_Event event;
+
+        while(SDL_PollEvent(&event)) {
+            if (event.type == SDL_EVENT_QUIT) {
+                shouldClose = true;
+            }
+        }
     }
 
     SDL_Metal_DestroyView(metalView);

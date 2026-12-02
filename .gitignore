@@ -1,5 +1,5 @@
 /main
 .DS_Store
 /.vscode
-
+.clangd
 /build
